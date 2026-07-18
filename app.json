@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Kian Robot",
+    "slug": "kian-robot",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#dff3ff",
+    "splash": {
+      "backgroundColor": "#2e86de"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "nl.pepijn.kianrobot",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "De app zoekt en bestuurt de Kian Robot op je eigen wifi-netwerk.",
+        "NSBonjourServices": ["_http._tcp"]
+      }
+    },
+    "android": {
+      "package": "nl.pepijn.kianrobot",
+      "permissions": ["INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE"]
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}
