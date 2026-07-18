@@ -18,12 +18,18 @@
           "NSAllowsLocalNetworking": true
         },
         "NSLocalNetworkUsageDescription": "De app zoekt en bestuurt de Kian Robot op je eigen wifi-netwerk.",
-        "NSBonjourServices": ["_http._tcp"]
+        "NSBonjourServices": [
+          "_http._tcp"
+        ]
       }
     },
     "android": {
       "package": "nl.pepijn.kianrobot",
-      "permissions": ["INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE"]
+      "permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "ACCESS_WIFI_STATE"
+      ]
     },
     "plugins": [
       [
@@ -34,6 +40,11 @@
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c9283ad2-fda7-48c5-a2be-1088a73b7945"
+      }
+    }
   }
 }
