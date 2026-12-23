@@ -23,6 +23,20 @@ export async function ping(ip) {
   }
 }
 
+// What the robot is and can do. Null when it answers without telling (older
+// firmware), throws when it does not answer at all.
+export async function getStatus(ip) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(`http://${ip}/status?t=${Date.now()}`, { signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Upload a compiled block-program (array of bytes, 3 per instruction) as a raw
 // binary POST body. Uses XMLHttpRequest because React Native's XHR reliably
 // supports ArrayBuffer bodies on both iOS and Android.

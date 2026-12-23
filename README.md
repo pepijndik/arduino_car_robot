@@ -13,6 +13,10 @@ blokjes-programmeren (herhaal / als-anders), gemaakt voor iPad en Android-tablet
   herhaal-lussen en ALS-obstakel/ANDERS-blokken (ook genest). Programma gaat
   met één knop naar de robot en blijft daar bewaard in het geheugen (EEPROM).
   Programma's kunnen ook mét naam op de tablet zelf bewaard worden.
+- **Camera- en gezichtsblokjes** voor een robot met RobotBuddy firmware 5: als ik zie,
+  wacht tot ik zie, volg, pak de bal, gezicht, beweging, grijper, toon en lamp.
+  De app kijkt eerst of de robot het programma aankan en zegt anders wat er mist.
+  Een nieuw blokje is één regel in `src/blocks.js`.
 - Verbindings-indicator die elke 8 seconden checkt of de robot bereikbaar is,
   met kindvriendelijke hint als de wifi niet klopt.
 
