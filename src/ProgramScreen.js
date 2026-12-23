@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import { BLOCK_DEFS, makeBlock, compile, countInstructions } from './blocks';
-import { cmd, uploadProgram } from './api';
+import { BLOCK_DEFS, GROUPS, branchesOf, compile, copyProgram, countInstructions, makeBlock, problemWith, walk } from './blocks';
+import { cmd, getStatus, uploadProgram } from './api';
 import { COLORS, RADIUS } from './theme';
 
 const STORE_KEY = 'kian_saved_programs_v1';
@@ -13,65 +13,72 @@ function party() { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Su
 
 // ---------- kleine hulpcomponenten ----------
 
-function Stepper({ value, onChange, min = 1, max = 10, unit }) {
+function Stepper({ value, onChange, min = 1, max = 10, step = 1, unit }) {
   return (
     <View style={styles.stepper}>
-      <Pressable style={styles.stepBtn} onPress={() => { buzz(); onChange(Math.max(min, value - 1)); }}>
+      <Pressable style={styles.stepBtn} onPress={() => { buzz(); onChange(Math.max(min, value - step)); }}>
         <Text style={styles.stepBtnText}>−</Text>
       </Pressable>
       <Text style={styles.stepValue}>{value} {unit}</Text>
-      <Pressable style={styles.stepBtn} onPress={() => { buzz(); onChange(Math.min(max, value + 1)); }}>
+      <Pressable style={styles.stepBtn} onPress={() => { buzz(); onChange(Math.min(max, value + step)); }}>
         <Text style={styles.stepBtnText}>+</Text>
       </Pressable>
     </View>
   );
 }
 
+// Laat de keuze zien. Tik erop en alle mogelijkheden klappen open.
+function Choice({ value, options, color, open, onToggle }) {
+  const current = options.find(([v]) => v === value) || options[0];
+  return (
+    <Pressable style={[styles.choice, { borderColor: color }]} onPress={() => { buzz(); onToggle(); }}>
+      <Text style={styles.choiceText}>{current[1]} {open ? '▴' : '▾'}</Text>
+    </Pressable>
+  );
+}
+
 // ---------- het programma als boom renderen ----------
+
+const BRANCH_LABELS = { then: 'DAN:', else: 'ANDERS:' };
 
 function BlockRow({ node, depth, onDelete, onParam }) {
   const def = BLOCK_DEFS[node.type];
   const indent = depth * 22;
-
-  if (node.type === 'repeat') {
-    return (
-      <View>
-        <View style={[styles.block, { marginLeft: indent, borderLeftColor: COLORS.green }]}>
-          <Text style={styles.blockText}>🔁 Herhaal</Text>
-          <Stepper value={node.count} min={1} max={10} unit="x"
-            onChange={(v) => onParam(node.id, 'count', v)} />
-          <DeleteBtn onPress={() => onDelete(node.id)} />
-        </View>
-        <BlockList list={node.children} depth={depth + 1} onDelete={onDelete} onParam={onParam} />
-        <Text style={[styles.endLabel, { marginLeft: indent }]}>🔁 einde herhaal</Text>
-      </View>
-    );
-  }
-
-  if (node.type === 'if') {
-    return (
-      <View>
-        <View style={[styles.block, { marginLeft: indent, borderLeftColor: COLORS.purple }]}>
-          <Text style={styles.blockText}>❓ ALS obstakel binnen</Text>
-          <Stepper value={node.threshold} min={5} max={100} unit="cm"
-            onChange={(v) => onParam(node.id, 'threshold', v)} />
-          <DeleteBtn onPress={() => onDelete(node.id)} />
-        </View>
-        <Text style={[styles.branchLabel, { marginLeft: indent + 12 }]}>DAN:</Text>
-        <BlockList list={node.then} depth={depth + 1} onDelete={onDelete} onParam={onParam} />
-        <Text style={[styles.branchLabel, { marginLeft: indent + 12 }]}>ANDERS:</Text>
-        <BlockList list={node.else} depth={depth + 1} onDelete={onDelete} onParam={onParam} />
-        <Text style={[styles.endLabel, { marginLeft: indent }]}>❓ einde als</Text>
-      </View>
-    );
-  }
+  const [openKey, setOpenKey] = useState(null);
+  const openField = def.fields.find((f) => f.key === openKey);
 
   return (
-    <View style={[styles.block, { marginLeft: indent, borderLeftColor: def.color }]}>
-      <Text style={styles.blockText}>{def.emoji} {def.label}</Text>
-      <Stepper value={node.dur} min={1} max={10} unit="sec"
-        onChange={(v) => onParam(node.id, 'dur', v)} />
-      <DeleteBtn onPress={() => onDelete(node.id)} />
+    <View>
+      <View style={[styles.block, { marginLeft: indent, borderLeftColor: def.color }]}>
+        <Text style={styles.blockText}>{def.emoji} {def.title || def.label}</Text>
+        {def.fields.map((f) => (f.options ? (
+          <Choice key={f.key} value={node[f.key]} options={f.options} color={def.color} open={openKey === f.key}
+            onToggle={() => setOpenKey(openKey === f.key ? null : f.key)} />
+        ) : (
+          <Stepper key={f.key} value={node[f.key]} min={f.min} max={f.max} step={f.step} unit={f.unit}
+            onChange={(v) => onParam(node.id, f.key, v)} />
+        )))}
+        <DeleteBtn onPress={() => onDelete(node.id)} />
+        {openField && (
+          <View style={styles.options}>
+            {openField.options.map(([v, label]) => (
+              <Pressable key={v} style={[styles.option, v === node[openField.key] && { backgroundColor: def.color }]}
+                onPress={() => { buzz(); onParam(node.id, openField.key, v); setOpenKey(null); }}>
+                <Text style={[styles.optionText, v === node[openField.key] && styles.optionTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </View>
+      {(def.branches || []).map((b) => (
+        <View key={b}>
+          {BRANCH_LABELS[b] && <Text style={[styles.branchLabel, { marginLeft: indent + 12 }]}>{BRANCH_LABELS[b]}</Text>}
+          <BlockList list={node[b]} depth={depth + 1} onDelete={onDelete} onParam={onParam} />
+        </View>
+      ))}
+      {def.branches && (
+        <Text style={[styles.endLabel, { marginLeft: indent }]}>{def.emoji} einde {node.type === 'repeat' ? 'herhaal' : 'als'}</Text>
+      )}
     </View>
   );
 }
@@ -109,11 +116,7 @@ export default function ProgramScreen({ ip }) {
 
   function currentList(root = program) {
     let list = root;
-    for (const frame of stack) {
-      list = frame.branch === 'then' ? frame.node.then
-           : frame.branch === 'else' ? frame.node.else
-           : frame.node.children;
-    }
+    for (const frame of stack) list = frame.node[frame.branch];
     return list;
   }
 
@@ -123,15 +126,14 @@ export default function ProgramScreen({ ip }) {
     buzz();
     const block = makeBlock(type);
     currentList().push(block);
-    if (type === 'repeat') setStack([...stack, { node: block, branch: 'children' }]);
-    else if (type === 'if') setStack([...stack, { node: block, branch: 'then' }]);
-    else refresh();
-    if (type === 'repeat' || type === 'if') refresh();
+    const inside = BLOCK_DEFS[type].branches;
+    if (inside) setStack([...stack, { node: block, branch: inside[0] }]);
+    refresh();
   }
 
   function switchToElse() {
     const top = stack[stack.length - 1];
-    if (top && top.node.type === 'if' && top.branch === 'then') {
+    if (top && top.branch === 'then') {
       setStack([...stack.slice(0, -1), { node: top.node, branch: 'else' }]);
     }
   }
@@ -142,8 +144,7 @@ export default function ProgramScreen({ ip }) {
     for (let i = 0; i < list.length; i++) {
       const n = list[i];
       if (n.id === id) { list.splice(i, 1); return true; }
-      if (n.type === 'repeat' && removeById(id, n.children)) return true;
-      if (n.type === 'if' && (removeById(id, n.then) || removeById(id, n.else))) return true;
+      if (branchesOf(n).some((l) => removeById(id, l))) return true;
     }
     return false;
   }
@@ -156,14 +157,7 @@ export default function ProgramScreen({ ip }) {
   }
 
   function onParam(id, key, value) {
-    (function walk(list) {
-      for (const n of list) {
-        if (n.id === id) { n[key] = value; return true; }
-        if (n.type === 'repeat' && walk(n.children)) return true;
-        if (n.type === 'if' && (walk(n.then) || walk(n.else))) return true;
-      }
-      return false;
-    })(program);
+    walk(program, (n) => { if (n.id === id) n[key] = value; });
     refresh();
   }
 
@@ -172,6 +166,9 @@ export default function ProgramScreen({ ip }) {
     if (bytes.length === 0) { Alert.alert('Oeps', 'Voeg eerst een paar blokjes toe!'); return; }
     if (bytes.length / 3 > 60) { Alert.alert('Te lang', 'Maximaal 60 blokjes — haal er een paar weg.'); return; }
     try {
+      // Alleen bij nieuwe blokjes vragen wat de robot kan, een oudere robot kent die vraag niet.
+      const problem = problemWith(program, null) && problemWith(program, await getStatus(ip));
+      if (problem) { Alert.alert('Dat gaat nog niet', problem); return; }
       await uploadProgram(ip, bytes);
       party();
       Alert.alert('🚀 Gelukt!', 'Je programma zit nu IN de robot en start meteen!');
@@ -189,7 +186,7 @@ export default function ProgramScreen({ ip }) {
 
   function loadLocal(key) {
     buzz();
-    setProgram(JSON.parse(JSON.stringify(saved[key])));
+    setProgram(copyProgram(saved[key]));
     setStack([]);
     setName(key);
   }
@@ -204,26 +201,31 @@ export default function ProgramScreen({ ip }) {
   const top = stack[stack.length - 1];
   const where = !top ? 'Hoofdprogramma'
     : top.node.type === 'repeat' ? 'in 🔁 Herhaal'
-    : top.branch === 'then' ? 'in ❓ DAN-deel' : 'in ❓ ANDERS-deel';
+    : `in ${BLOCK_DEFS[top.node.type].emoji} ${top.branch === 'then' ? 'DAN' : 'ANDERS'}-deel`;
 
   return (
     <ScrollView contentContainerStyle={styles.wrap}>
       <Text style={styles.title}>🧩 Bouw je programma</Text>
 
       {/* Palet */}
-      <View style={styles.palette}>
-        {Object.entries(BLOCK_DEFS).map(([type, def]) => (
-          <Pressable key={type} style={[styles.pill, { backgroundColor: def.color }]}
-            onPress={() => add(type)}>
-            <Text style={styles.pillText}>{def.emoji} {def.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {GROUPS.map((group) => (
+        <View key={group}>
+          <Text style={styles.groupLabel}>{group}</Text>
+          <View style={styles.palette}>
+            {Object.entries(BLOCK_DEFS).filter(([, def]) => def.group === group).map(([type, def]) => (
+              <Pressable key={type} style={[styles.pill, { backgroundColor: def.color }]}
+                onPress={() => add(type)}>
+                <Text style={styles.pillText}>{def.emoji} {def.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ))}
 
       {/* Waar ben je aan het bouwen */}
       <Text style={styles.where}>Je bouwt nu: <Text style={styles.whereBold}>{where}</Text></Text>
       <View style={styles.navRow}>
-        {top && top.node.type === 'if' && top.branch === 'then' && (
+        {top && top.branch === 'then' && (
           <Pressable style={[styles.pill, { backgroundColor: COLORS.orange }]} onPress={switchToElse}>
             <Text style={styles.pillText}>⇄ Naar ANDERS</Text>
           </Pressable>
@@ -289,6 +291,7 @@ const styles = StyleSheet.create({
   wrap: { padding: 14, paddingBottom: 60 },
   title: { fontSize: 20, fontWeight: 'bold', color: COLORS.navy, textAlign: 'center', marginVertical: 10 },
   palette: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  groupLabel: { textAlign: 'center', color: COLORS.subtext, fontWeight: 'bold', fontSize: 13, marginTop: 8, marginBottom: 4 },
   pill: { borderRadius: 22, paddingVertical: 10, paddingHorizontal: 14 },
   pillText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   where: { textAlign: 'center', marginTop: 10, color: COLORS.subtext },
@@ -307,6 +310,12 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center' },
   stepBtnText: { fontSize: 20, fontWeight: 'bold', color: COLORS.navy },
   stepValue: { fontSize: 14, fontWeight: 'bold', color: COLORS.navy, minWidth: 52, textAlign: 'center' },
+  choice: { borderWidth: 2, borderRadius: 17, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#fff' },
+  choiceText: { fontSize: 14, fontWeight: 'bold', color: COLORS.navy },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, width: '100%', paddingTop: 4 },
+  option: { backgroundColor: COLORS.lightgrey, borderRadius: 17, paddingVertical: 8, paddingHorizontal: 12 },
+  optionText: { fontSize: 14, fontWeight: '600', color: COLORS.navy },
+  optionTextOn: { color: '#fff' },
   delBtn: { marginLeft: 'auto', backgroundColor: COLORS.red, width: 28, height: 28, borderRadius: 14,
     alignItems: 'center', justifyContent: 'center' },
   delBtnText: { color: '#fff', fontWeight: 'bold' },
