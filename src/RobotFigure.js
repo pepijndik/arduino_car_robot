@@ -43,6 +43,7 @@ export const POSES = [
   [{ body: 46, armL: 60, armR: -60 }, { armL: 60, armR: -60 }],
   [{ armL: 80, armR: -80, lift: -46 }],
   [{ body: 46, armL: -24, armR: 24 }, { armL: -24, armR: 24 }],
+  [{ head: 34, body: 30, armL: 10, armR: -10 }, { armL: 10, armR: -10 }],
 ];
 export const FALLEN = { armL: 50, armR: -30, tilt: -13, side: 62, head: 10 };
 

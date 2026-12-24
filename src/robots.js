@@ -5,7 +5,7 @@ export const HUMANOID = 0, HEXAPOD = 1, CAR = 2, CUSTOM = 3;
 
 // Index = type in /status. moves: numbers in MOVES.
 export const ROBOTS = [
-  { name: 'Mensrobot', go: 'Lopen', moves: [0, 1, 2, 3, 4, 5] },
+  { name: 'Mensrobot', go: 'Lopen', moves: [0, 1, 2, 3, 4, 5, 6] },
   { name: 'Zespoot', go: 'Lopen', moves: [0, 1, 2, 3] },
   { name: 'Auto', go: 'Rijden', moves: [1] },
   { name: 'Eigen robot', go: null, moves: [] },
@@ -19,6 +19,7 @@ export const MOVES = [
   { cmd: 'squat', name: 'Kniebuiging', say: 'Oef, diep hoor.' },
   { cmd: 'oneleg', name: 'Eén been', say: 'Op één been!' },
   { cmd: 'pickup', name: 'Oppakken', say: 'Ik pak het op.' },
+  { cmd: 'grab', name: 'Buig en pak', say: 'Ik pak met twee handen!' },
 ];
 
 // Index = colour in the take command, and 10 + index in a block.

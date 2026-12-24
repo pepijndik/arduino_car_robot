@@ -34,6 +34,7 @@ export const MOVE_ICONS = [
   'M12 3a2 2 0 1 0 0 4a2 2 0 0 0 0-4M4 10h16M12 10v4M12 14l-5 1.5 1 5.5M12 14l5 1.5-1 5.5',
   'M12 2a2 2 0 1 0 0 4a2 2 0 0 0 0-4M5 9h14M12 9v12M12 14h5l-1 4',
   'M6 14h12v7H6zM12 3v8M8 8l4 4 4-4',
+  'M3 15h7v6H3zM14 15h7v6h-7zM6.5 3v9M3.5 9l3 3 3-3M17.5 3v9M14.5 9l3 3 3-3',
 ];
 
 export function Icon({ d, size = 28, color = C.ink, width = 2, filled }) {
