@@ -3,14 +3,15 @@
     "name": "Kian Robot",
     "slug": "kian-robot",
     "version": "1.0.0",
-    "orientation": "default",
+    "orientation": "landscape",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#dff3ff",
+    "backgroundColor": "#14213D",
     "splash": {
-      "backgroundColor": "#2e86de"
+      "backgroundColor": "#14213D"
     },
     "ios": {
       "supportsTablet": true,
+      "requireFullScreen": true,
       "bundleIdentifier": "nl.pepijn.kianrobot",
       "infoPlist": {
         "NSAppTransportSecurity": {

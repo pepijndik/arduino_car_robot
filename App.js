@@ -1,153 +1,100 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, TextInput, SafeAreaView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, SafeAreaView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import BuildScreen, { newWork } from './src/BuildScreen';
 import DriveScreen from './src/DriveScreen';
-import ProgramScreen from './src/ProgramScreen';
-import SettingsScreen, { HOME_IP_KEY } from './src/SettingsScreen';
-import { DEFAULT_IP, MDNS_HOST, ping, scanForRobot } from './src/api';
-import { COLORS } from './src/theme';
+import ParentsScreen from './src/ParentsScreen';
+import RobotScreen from './src/RobotScreen';
+import { ROBOTS, CAR, CUSTOM } from './src/robots';
+import { useRobot } from './src/useRobot';
+import { useActor } from './src/useActor';
+import { C, DESIGN } from './src/theme';
+import { Icon, ICONS, Txt } from './src/ui';
+
+const PREFS_KEY = 'kian_prefs_v1';
 
 export default function App() {
-  const [tab, setTab] = useState('drive');
-  const [ip, setIp] = useState(DEFAULT_IP);
-  const [homeIp, setHomeIp] = useState(null);
-  const [online, setOnline] = useState(null);
-  const [searching, setSearching] = useState(false);
-  const checking = useRef(false);
-  const failCount = useRef(0);
-  const lastScan = useRef(0);
+  const robot = useRobot();
+  const actor = useActor(robot);
+  const [tab, setTab] = useState('robot');
+  const [open, setOpen] = useState(false);                                   // the parents' part
+  const [prefs, setPrefs] = useState({ type: 0, video: true, see: true });   // type: the robot we saw last
+  const [work, setWork] = useState(newWork);                                 // the program being built
+  const [box, setBox] = useState(null);
+  const tallest = useRef({ width: 0, height: 0 });
 
-  // Load the last known home-wifi IP of the robot
   useEffect(() => {
-    AsyncStorage.getItem(HOME_IP_KEY).then((v) => v && setHomeIp(v));
+    AsyncStorage.getItem(PREFS_KEY).then((v) => v && setPrefs((p) => ({ ...p, ...JSON.parse(v) }))).catch(() => {});
   }, []);
+  const change = (part) => setPrefs((p) => {
+    const next = { ...p, ...part };
+    AsyncStorage.setItem(PREFS_KEY, JSON.stringify(next)).catch(() => {});
+    return next;
+  });
 
-  // Ping the current IP; if it fails, automatically try the other candidates
-  // (AP address + saved home address) so the app "finds" the robot wherever it is.
-  const checkOnline = useCallback(async () => {
-    if (checking.current) return;
-    checking.current = true;
-    try {
-      if (await ping(ip)) { failCount.current = 0; setOnline(true); return; }
+  useEffect(() => { if (tab !== 'parents') setOpen(false); }, [tab]);         // locks itself behind you
 
-      // Known addresses first: AP address, remembered home address, fixed mDNS name
-      const candidates = [DEFAULT_IP, homeIp, MDNS_HOST].filter(Boolean).filter((c) => c !== ip);
-      for (const c of candidates) {
-        if (await ping(c)) {
-          setIp(c);
-          failCount.current = 0;
-          setOnline(true);
-          return;
-        }
-      }
+  const { status, known, old, send } = robot;
+  useEffect(() => { if (status.fw && ROBOTS[status.type] && status.type !== prefs.type) change({ type: status.type }); }, [status.type]);
+  // The robot forgets this one when it is switched off.
+  useEffect(() => { if (status.fw) send(`reactions ${prefs.see ? 1 : 0}`); }, [status.fw, prefs.see]);
 
-      // Don't flip to "offline" on a single slow/missed ping (e.g. while the
-      // video stream is hogging the robot) - require 2 consecutive failures.
-      failCount.current += 1;
-      if (failCount.current < 2) return;
-      setOnline(false);
+  const type = old ? CAR : status.fw && ROBOTS[status.type] ? status.type : prefs.type;
+  const can = { type, old, camera: prefs.see };
+  const shown = tab === 'drive' && type === CUSTOM ? 'robot' : tab;          // that one cannot drive
 
-      // Last resort: scan the whole subnet for the robot (at most once per 30s)
-      if (Date.now() - lastScan.current > 30000) {
-        lastScan.current = Date.now();
-        setSearching(true);
-        try {
-          const found = await scanForRobot();
-          if (found) {
-            setIp(found);
-            failCount.current = 0;
-            setOnline(true);
-            if (found !== DEFAULT_IP) {
-              setHomeIp(found);
-              AsyncStorage.setItem(HOME_IP_KEY, found).catch(() => {});
-            }
-          }
-        } finally {
-          setSearching(false);
-        }
-      }
-    } finally {
-      checking.current = false;
-    }
-  }, [ip, homeIp]);
+  // The screens are drawn for one size of tablet, this makes them fit any other.
+  // On Android an open keyboard makes the box lower, but should not make the letters smaller.
+  function measure({ nativeEvent: { layout: { width, height } } }) {
+    if (Platform.OS === 'ios' || tallest.current.width !== width) tallest.current = { width, height };
+    tallest.current.height = Math.max(tallest.current.height, height);
+    setBox({ width, height, scale: Math.max(0.7, Math.min(width / DESIGN.width, tallest.current.height / DESIGN.height)) });
+  }
+  const scale = box ? box.scale : 1;
 
-  useEffect(() => {
-    checkOnline();
-    const t = setInterval(checkOnline, 10000);
-    return () => clearInterval(t);
-  }, [checkOnline]);
+  const props = { robot, actor, can, prefs, change, scale, low: !!box && tallest.current.height / scale < 700 };
+  const tabs = [['robot', 'Robot', ICONS.robot], ROBOTS[type].go && ['drive', ROBOTS[type].go, ICONS.drive], ['build', 'Bouwen', ICONS.build]].filter(Boolean);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar style="light" />
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>🤖 Kian Robot</Text>
-        <View style={styles.headerRight}>
-          <View style={[styles.dot, { backgroundColor: searching ? COLORS.orange : online == null ? COLORS.grey : online ? COLORS.green : COLORS.red }]} />
-          <Text style={styles.statusText}>
-            {searching ? '🔍 Zoeken...' : online == null ? 'checken...' : online ? 'Verbonden!' : 'Geen robot'}
-          </Text>
-          <TextInput
-            style={styles.ipInput}
-            value={ip}
-            onChangeText={setIp}
-            onEndEditing={checkOnline}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="numbers-and-punctuation"
-          />
-        </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.ink }}>
+      <StatusBar hidden />
+      <View style={{ flex: 1, overflow: 'hidden' }} onLayout={measure}>
+        {box && (
+          <View style={{ position: 'absolute', left: 0, top: 0, width: box.width / scale, height: box.height / scale, flexDirection: 'row',
+            backgroundColor: C.bg, transformOrigin: 'top left', transform: [{ scale }] }}>
+            <View style={{ width: 112, paddingVertical: 20, paddingHorizontal: 12, gap: 12, backgroundColor: C.ink }}>
+              {tabs.map(([id, name, icon]) => (
+                <Tab key={id} name={name} icon={icon} on={shown === id} height={92} onPress={() => setTab(id)} />
+              ))}
+              <View style={{ flex: 1 }} />
+              {/* As soon as a finger touches it. onPress is for screen readers. */}
+              <Pressable accessibilityRole="button" accessibilityLabel="Stop" onPressIn={actor.halt} onPress={actor.halt}
+                style={({ pressed }) => ({ height: 88, borderRadius: 44, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}>
+                <Txt size={20} bold color={C.white}>STOP</Txt>
+              </Pressable>
+              <Tab name="Ouders" icon={ICONS.lock} on={shown === 'parents'} height={72} small onPress={() => setTab('parents')} />
+            </View>
+            <View style={{ flex: 1 }}>
+              {shown === 'robot' && <RobotScreen {...props} />}
+              {shown === 'drive' && <DriveScreen {...props} show={() => setTab('robot')} />}
+              {shown === 'build' && <BuildScreen {...props} work={work} setWork={setWork} />}
+              {shown === 'parents' && <ParentsScreen {...props} known={known} open={open} unlock={() => setOpen(true)} lock={() => setTab('robot')} />}
+            </View>
+          </View>
+        )}
       </View>
-
-      {/* Tabs */}
-      <View style={styles.tabs}>
-        <Pressable style={[styles.tab, tab === 'drive' && styles.tabActive]} onPress={() => setTab('drive')}>
-          <Text style={[styles.tabText, tab === 'drive' && styles.tabTextActive]}>🎮 Besturen</Text>
-        </Pressable>
-        <Pressable style={[styles.tab, tab === 'program' && styles.tabActive]} onPress={() => setTab('program')}>
-          <Text style={[styles.tabText, tab === 'program' && styles.tabTextActive]}>🧩 Programmeren</Text>
-        </Pressable>
-        <Pressable style={[styles.tab, tab === 'settings' && styles.tabActive]} onPress={() => setTab('settings')}>
-          <Text style={[styles.tabText, tab === 'settings' && styles.tabTextActive]}>⚙️ Instellingen</Text>
-        </Pressable>
-      </View>
-
-      {/* Offline hint */}
-      {online === false && (
-        <View style={styles.offlineBar}>
-          <Text style={styles.offlineText}>
-            📶 Geen robot gevonden. Check: robot aan? Tablet op "Kian_Robot"-wifi (robot1234) óf op je thuis-wifi als de robot daar ook op zit?
-          </Text>
-        </View>
-      )}
-
-      {tab === 'drive' && <DriveScreen ip={ip} />}
-      {tab === 'program' && <ProgramScreen ip={ip} />}
-      {tab === 'settings' && (
-        <SettingsScreen ip={ip} onHomeIpFound={(hip) => setHomeIp(hip)} />
-      )}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.bg },
-  header: { backgroundColor: COLORS.navy, flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, flexWrap: 'wrap', gap: 8 },
-  headerTitle: { color: '#fff', fontSize: 22, fontWeight: 'bold' },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 14, height: 14, borderRadius: 7 },
-  statusText: { color: '#cdd9e5', fontSize: 13 },
-  ipInput: { backgroundColor: '#ffffff22', color: '#fff', borderRadius: 8, paddingHorizontal: 10,
-    paddingVertical: 6, fontSize: 13, minWidth: 120 },
-  tabs: { flexDirection: 'row', backgroundColor: '#fff' },
-  tab: { flex: 1, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 4,
-    borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: COLORS.orange },
-  tabText: { fontSize: 16, fontWeight: 'bold', color: COLORS.subtext },
-  tabTextActive: { color: COLORS.orange },
-  offlineBar: { backgroundColor: COLORS.yellow, padding: 8 },
-  offlineText: { textAlign: 'center', color: '#553', fontWeight: '600', fontSize: 13 },
-});
+function Tab({ name, icon, on, height, small, onPress }) {
+  const color = on ? C.ink : C.white;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="tab" accessibilityLabel={name} accessibilityState={{ selected: on }}
+      style={{ height, borderRadius: 22, alignItems: 'center', justifyContent: 'center', gap: small ? 4 : 6, backgroundColor: on ? C.orange : 'transparent' }}>
+      <Icon d={icon} size={small ? 26 : 36} color={color} />
+      <Txt size={small ? 14 : 16} color={color}>{name}</Txt>
+    </Pressable>
+  );
+}
