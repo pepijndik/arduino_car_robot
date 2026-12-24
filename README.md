@@ -1,32 +1,34 @@
 # 🤖 Kian Robot — tablet-app (React Native / Expo)
 
-App voor de TSCINBUNY ZYC0076 robot-auto: besturen met live camerabeeld én
-blokjes-programmeren (herhaal / als-anders), gemaakt voor iPad en Android-tablet.
+App om een RobotBuddy (mensrobot, zespoot, auto of eigen robot) te besturen en te
+programmeren met blokjes. Getekend voor een iPad of Android-tablet die op zijn kant
+ligt, voor kinderen van ongeveer 6 tot 10 jaar. De oude TSCINBUNY ZYC0076 robot-auto
+werkt ook nog, met alleen de knoppen en blokjes die hij kent.
 
 ## Wat kan de app?
 
-- **🎮 Besturen** — D-pad met houd-ingedrukt-rijden (alle 8 richtingen + draaien),
-  live camerabeeld, camera links/rechts kijken, licht aan/uit, grote STOP-knop,
-  en de 4 "super-krachten" (vrij rijden, ontwijken, volgen, lijn volgen).
-  Met trilfeedback bij elke druk.
-- **🧩 Programmeren** — blokjes aantikken, getallen instellen met +/− knoppen,
-  herhaal-lussen en ALS-obstakel/ANDERS-blokken (ook genest). Programma gaat
-  met één knop naar de robot en blijft daar bewaard in het geheugen (EEPROM).
-  Programma's kunnen ook mét naam op de tablet zelf bewaard worden.
-- **Camera- en gezichtsblokjes** voor een robot met RobotBuddy firmware 5: als ik zie,
-  wacht tot ik zie, volg, pak de bal, gezicht, beweging, grijper, toon en lamp.
-  De app kijkt eerst of de robot het programma aankan en zegt anders wat er mist.
-  Een nieuw blokje is één regel in `src/blocks.js`.
-- Verbindings-indicator die elke 8 seconden checkt of de robot bereikbaar is,
-  met kindvriendelijke hint als de wifi niet klopt.
+- **Robot**: kunstjes, een bal pakken, een gezicht kiezen. De robot op het scherm
+  doet mee en zegt wat hij ziet.
+- **Lopen** (of Rijden): camerabeeld, stuurknuppel, opzij kijken, volgen, nergens
+  tegenaan en voor de auto een lijn volgen.
+- **Bouwen**: blokjes slepen of aantikken. Het blokje waar de robot mee bezig is licht
+  op. Met **Oefenen** speelt het programma op de tablet, zonder robot. Programma's
+  blijven bewaard op de tablet, ook die uit de vorige versie van de app.
+- **Ouders**, achter een som: wifi, soort robot, camerabeeld, gewrichten recht zetten.
+- **STOP** staat altijd links onder. De robot stopt ook vanzelf als de verbinding
+  wegvalt (vanaf RobotBuddy firmware 5).
+
+De app vraagt aan de robot wat hij kan en laat alleen die knoppen en blokjes zien.
+Een nieuw blokje is een paar regels in `src/blocks.js`.
 
 ## Vereisten
 
 1. **Op je computer:** Node.js (LTS) — https://nodejs.org
 2. **Op de tablet:** de gratis app **Expo Go** (App Store / Play Store) —
    installeer die THUIS, want het robot-wifi heeft geen internet!
-3. De robot moet de aangepaste firmware draaien (6.1_ESP32_Car + 6.2_Arduino_UNO
-   uit deze map, met access point "Kian_Robot" en de /upload_program functie).
+3. Op de robot staat RobotBuddy firmware 5, of voor de oude auto de aangepaste
+   firmware 6.1_ESP32_Car en 6.2_Arduino_UNO. Het blokje dat oplicht werkt alleen
+   met een firmware die `step` meestuurt in `/status`.
 
 ## Starten (ontwikkelmodus)
 
@@ -42,10 +44,9 @@ Belangrijk bij het testen mét de robot:
    (wachtwoord `robot1234`). Beide krijgen dan een 192.168.4.x adres,
    dus Expo Go kan je computer gewoon vinden.
 3. Scan de QR-code uit de terminal met Expo Go (Android) of de Camera-app (iPad).
-4. De app opent; het bolletje wordt groen zodra de robot antwoordt.
+4. De app opent. De robot op het scherm wordt wakker zodra de echte robot antwoordt.
 
-Zonder robot testen kan ook gewoon op je thuis-wifi — je ziet dan de gele
-hint-balk en een grijs/rood bolletje, maar alle schermen werken.
+Zonder robot slaapt hij. Bouwen en oefenen werkt dan gewoon.
 
 ## Echte app bouwen & delen (EAS Build)
 
@@ -94,14 +95,23 @@ niet eens met de robot praten.
 ## Structuur
 
 ```
-App.js                — header (IP + verbindingsstatus) en tabs
-src/api.js            — alle robot-communicatie (GET-commando's, binaire upload)
-src/blocks.js         — blokjes-model + compiler naar robot-bytecode
-src/DriveScreen.js    — besturen: stream, D-pad, modi, licht, stop
-src/ProgramScreen.js  — programmeren: palet, boom-weergave, opslaan, versturen
-src/theme.js          — kleuren
+App.js                  menu links, STOP, past de schermen aan elke tablet aan
+src/useRobot.js         vindt de robot, WebSocket of HTTP, commando's
+src/useActor.js         wat de robot op het scherm doet en zegt
+src/api.js              losse HTTP-aanvragen
+src/robots.js           wat elke robot kan (namen en nummers van de firmware)
+src/blocks.js           de blokjes, en van blokjes naar bytes voor de robot
+src/practice.js         speelt een programma op de tablet
+src/RobotScreen.js      Robot
+src/DriveScreen.js      Lopen of Rijden
+src/BuildScreen.js      Bouwen
+src/Programs.js         venster met bewaarde programma's
+src/ParentsScreen.js    Ouders
+src/RobotFigure.js      de getekende robot en zijn gezichten
+src/ui.js, src/theme.js knoppen, iconen, kleuren
 ```
 
-De bytecode (3 bytes per instructie) is identiek aan wat de webpagina op de
-robot zelf verstuurt, dus web en app kunnen door elkaar gebruikt worden.
-# arduino_car_robot
+De schermen zijn getekend op 1180 bij 820 punten. `App.js` schaalt dat.
+
+De firmware en de tests staan in de repository robotbuddy. Daar controleert
+`sh firmware/test/run.sh <map van deze app>` of de app en de robot elkaar begrijpen.

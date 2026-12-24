@@ -1,207 +1,174 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Image } from 'react-native';
+// Driving: what the camera sees, a stick, and the three things it does alone.
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, PanResponder, Pressable, ScrollView, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { WebView } from 'react-native-webview';
-import * as Haptics from 'expo-haptics';
-import { cmd, streamUrl } from './api';
-import { COLORS, RADIUS } from './theme';
+import { Face } from './RobotFigure';
+import { streamUrl } from './api';
+import { BALLS, CAR, direction, GOING, HUMANOID } from './robots';
+import { C } from './theme';
+import { Btn, buzz, ICONS, Title, Txt } from './ui';
 
-function buzz() {
-  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-}
+const MODES = {
+  model3: { name: 'Volg mij', icon: ICONS.follow, say: 'Ik loop achter je aan.' },
+  model2: { name: 'Nergens tegenaan', icon: ICONS.wall, say: 'Ik ga om dingen heen.' },
+  model4: { name: 'Volg de lijn', icon: ICONS.line, say: 'Ik volg de lijn.' },
+};
+const VIEW = 420;                                // height of the camera picture, 4 wide and 3 high
 
-// Hold-to-drive button: sends the command on press, 'stop' on release.
-function HoldButton({ ip, path, children, style }) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.holdBtn, style, pressed && styles.pressed]}
-      onPressIn={() => { buzz(); cmd(ip, path); }}
-      onPressOut={() => cmd(ip, 'stop')}
-    >
-      <Text style={styles.holdBtnText}>{children}</Text>
-    </Pressable>
-  );
-}
+export default function DriveScreen({ robot, actor, can, prefs, scale, show, low }) {
+  const { status, send, old } = robot;
+  const [mode, setMode] = useState(null);
+  const [going, setGoing] = useState(null);
+  const off = actor.away || actor.fallen || !robot.known;
+  const camera = prefs.video && !actor.away && (old || !!status.head);
+  const ball = prefs.see && status.see === 2 && !status.taking;
+  const height = low ? 195 : VIEW;
 
-function ModeCard({ ip, path, color, emoji, title, desc, active, onSelect }) {
-  return (
-    <Pressable
-      style={[styles.modeCard, { backgroundColor: color }, active && styles.modeActive]}
-      onPress={() => { buzz(); cmd(ip, path); onSelect(); }}
-    >
-      <Text style={styles.modeEmoji}>{emoji}</Text>
-      <Text style={styles.modeTitle}>{title}</Text>
-      <Text style={styles.modeDesc}>{desc}</Text>
-    </Pressable>
-  );
-}
+  // STOP, a fall or a lost connection ends what it was doing by itself.
+  useEffect(() => setMode(null), [actor.fallen, actor.away, actor.halts]);
 
-// Photo mode: rapidly polls /capture for a new JPEG. More robust than the MJPEG
-// stream inside a WebView, and works on every tablet. ~2-3 photos per second.
-function SnapshotView({ ip }) {
-  const [uri, setUri] = useState(`http://${ip}/capture?t=${Date.now()}`);
-  const timerRef = useRef(null);
-  const alive = useRef(true);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => { alive.current = false; clearTimeout(timerRef.current); };
-  }, []);
-
-  const nextFrame = () => {
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      if (alive.current) setUri(`http://${ip}/capture?t=${Date.now()}`);
-    }, 350);
-  };
+  function choose(m) {
+    if (mode === m) { robot.stop(); setMode(null); } else { send(m); setMode(m); }
+  }
+  function steer(d) {
+    if (d) { setMode(null); robot.hold(d); } else robot.release();
+    setGoing(d);
+  }
+  function take() {
+    send(`take ${status.id} 0`);
+    actor.perform(5, { ms: 3000, say: `Ik pak de ${BALLS[status.id].adj} bal!` });
+    show();
+  }
 
   return (
-    <Image
-      source={{ uri, cache: 'reload' }}
-      style={styles.snapshot}
-      onLoad={nextFrame}
-      onError={nextFrame}
-    />
-  );
-}
-
-export default function DriveScreen({ ip }) {
-  const [mode, setMode] = useState('model1');
-  const [camMode, setCamMode] = useState('stream'); // 'stream' | 'photo'
-  const [streamKey, setStreamKey] = useState(0);    // bump to force a fresh stream socket
-
-  const streamHtml = `
-    <html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-    <body style="margin:0;background:#1f2a44;display:flex;align-items:center;justify-content:center;height:100%;">
-      <img src="${streamUrl(ip)}?t=${streamKey}-${Date.now()}" style="width:100%;transform:rotate(180deg);"
-           onerror="document.body.innerHTML='<p style=color:white;text-align:center;font-family:sans-serif>Geen beeld... druk op Herlaad</p>'" />
-    </body></html>`;
-
-  return (
-    <ScrollView contentContainerStyle={styles.wrap}>
-      <View style={styles.row}>
-        {/* Camera */}
-        <View style={styles.cameraBox}>
-          {camMode === 'stream' ? (
-            <WebView
-              key={`stream-${ip}-${streamKey}`}
-              source={{ html: streamHtml, baseUrl: `http://${ip}` }}
-              originWhitelist={['*']}
-              style={styles.webview}
-              scrollEnabled={false}
-              javaScriptEnabled
-              domStorageEnabled={false}
-              cacheEnabled={false}
-              incognito
-              mixedContentMode="always"
-              allowsInlineMediaPlayback
-              mediaPlaybackRequiresUserAction={false}
-              onError={() => setCamMode('photo')}
-            />
-          ) : (
-            <SnapshotView key={`photo-${ip}`} ip={ip} />
+    <ScrollView scrollEnabled={low} contentContainerStyle={{ flexGrow: 1, padding: 24, gap: 20 }}>
+      <View style={{ height, borderRadius: 36, overflow: 'hidden', backgroundColor: C.screen, alignItems: 'center', justifyContent: 'center' }}>
+        {camera ? <Camera key={robot.ip} ip={robot.ip} turned={old} height={height} seen={prefs.see ? status : {}} />
+          : (
+            <View style={{ alignItems: 'center', gap: 12 }}>
+              <Face emotion={actor.emotion} width={low ? 130 : 330} />
+              <Txt size={24} color={C.white}>{actor.away || !robot.known ? 'Ik zie nog niets.' : prefs.video ? 'Mijn camera doet het niet.' : 'Het beeld staat uit. Vraag het aan een ouder.'}</Txt>
+            </View>
           )}
-          <View style={styles.cameraBar}>
-            <Text style={styles.cameraLabel}>📷 Robot-ogen</Text>
-            <Pressable style={styles.camBtn}
-              onPress={() => { buzz(); setStreamKey((k) => k + 1); }}>
-              <Text style={styles.camBtnText}>🔄 Herlaad</Text>
-            </Pressable>
-            <Pressable style={styles.camBtn}
-              onPress={() => { buzz(); setCamMode(camMode === 'stream' ? 'photo' : 'stream'); setStreamKey((k) => k + 1); }}>
-              <Text style={styles.camBtnText}>{camMode === 'stream' ? '📸 Foto-modus' : '🎥 Video-modus'}</Text>
-            </Pressable>
-          </View>
+        <View accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 20, top: 20, maxWidth: 300, paddingVertical: 12, paddingHorizontal: 22, borderRadius: 26, backgroundColor: C.white }}>
+          <Txt size={20}>{going ? GOING[going] : mode ? MODES[mode].say : actor.say}</Txt>
         </View>
-
-        {/* D-pad */}
-        <View style={styles.dpad}>
-          <View style={styles.dpadRow}>
-            <HoldButton ip={ip} path="leftup">↖️</HoldButton>
-            <HoldButton ip={ip} path="go">⬆️</HoldButton>
-            <HoldButton ip={ip} path="rightup">↗️</HoldButton>
-          </View>
-          <View style={styles.dpadRow}>
-            <HoldButton ip={ip} path="left">⬅️</HoldButton>
-            <HoldButton ip={ip} path="clockwise">🔄</HoldButton>
-            <HoldButton ip={ip} path="right">➡️</HoldButton>
-          </View>
-          <View style={styles.dpadRow}>
-            <HoldButton ip={ip} path="leftdown">↙️</HoldButton>
-            <HoldButton ip={ip} path="back">⬇️</HoldButton>
-            <HoldButton ip={ip} path="rightdown">↘️</HoldButton>
-          </View>
-          <View style={styles.dpadRow}>
-            <HoldButton ip={ip} path="motorleft" style={styles.smallBtn}>📷⬅️</HoldButton>
-            <HoldButton ip={ip} path="motorright" style={styles.smallBtn}>📷➡️</HoldButton>
-          </View>
-        </View>
+        {ball && can.type === HUMANOID && !off && (
+          <Btn on color={C.orange} fg={C.ink} size={24} radius={42} onPress={take} style={{ position: 'absolute', right: 24, bottom: 24, height: 84, paddingHorizontal: 32 }}>Pak de bal!</Btn>
+        )}
       </View>
 
-      {/* Super-krachten */}
-      <Text style={styles.sectionTitle}>⚡ Super-krachten</Text>
-      <View style={styles.modeRow}>
-        <ModeCard ip={ip} path="model1" color={COLORS.blue} emoji="🎮" title="Vrij rijden"
-          desc="Zelf sturen met de pijlen" active={mode === 'model1'} onSelect={() => setMode('model1')} />
-        <ModeCard ip={ip} path="model2" color={COLORS.green} emoji="🛡️" title="Ontwijken"
-          desc="Botst nergens tegenaan" active={mode === 'model2'} onSelect={() => setMode('model2')} />
-        <ModeCard ip={ip} path="model3" color={COLORS.purple} emoji="👀" title="Volgen"
-          desc="Rijdt achter je hand aan" active={mode === 'model3'} onSelect={() => setMode('model3')} />
-        <ModeCard ip={ip} path="model4" color={COLORS.orange} emoji="🛣️" title="Lijn volgen"
-          desc="Volgt een tape-weg" active={mode === 'model4'} onSelect={() => setMode('model4')} />
-      </View>
-
-      {/* Licht + stop */}
-      <View style={styles.bottomRow}>
-        <Pressable style={[styles.bigBtn, { backgroundColor: COLORS.yellow }]}
-          onPress={() => { buzz(); cmd(ip, 'ledon'); }}>
-          <Text style={styles.bigBtnTextDark}>💡 Licht aan</Text>
-        </Pressable>
-        <Pressable style={[styles.bigBtn, styles.stopBtn]}
-          onPress={() => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {}); cmd(ip, 'stop'); cmd(ip, 'model1'); setMode('model1'); }}>
-          <Text style={styles.bigBtnText}>🛑 STOP</Text>
-        </Pressable>
-        <Pressable style={[styles.bigBtn, { backgroundColor: COLORS.yellow }]}
-          onPress={() => { buzz(); cmd(ip, 'ledoff'); }}>
-          <Text style={styles.bigBtnTextDark}>💡 Licht uit</Text>
-        </Pressable>
+      <View style={{ flex: 1, flexDirection: 'row', gap: 24, alignItems: 'center' }}>
+        <Stick onChange={steer} scale={scale} disabled={off} size={low ? 270 : 310} />
+        <View style={{ flex: 1, gap: 12 }}>
+          <Title>Waar kijk ik?</Title>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Look name="Links" text="motorleft" robot={robot} off={off} />
+            <Look name="Rechts" text="motorright" robot={robot} off={off} />
+          </View>
+          <Title style={{ marginTop: 10 }}>Ik doe het zelf</Title>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            {Object.keys(MODES).filter((m) => m !== 'model4' || can.type === CAR).map((m) => (
+              <Btn key={m} row icon={MODES[m].icon} iconSize={40} size={can.type === CAR ? 18 : 20} on={mode === m} disabled={off} onPress={() => choose(m)} style={{ flex: 1, height: 100 }}>
+                <Txt size={can.type === CAR ? 18 : 20} color={mode === m ? C.white : C.ink} style={{ flexShrink: 1 }}>{MODES[m].name}</Txt>
+              </Btn>
+            ))}
+          </View>
+        </View>
       </View>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { padding: 12, paddingBottom: 40 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
-  cameraBox: { flexGrow: 1, minWidth: 300, maxWidth: 520, backgroundColor: COLORS.navy,
-    borderRadius: RADIUS, overflow: 'hidden' },
-  webview: { height: 240, backgroundColor: COLORS.navy },
-  snapshot: { height: 240, width: '100%', backgroundColor: COLORS.navy, resizeMode: 'contain',
-    transform: [{ rotate: '180deg' }] },
-  cameraBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 8, paddingVertical: 5, gap: 6 },
-  cameraLabel: { color: '#fff', fontWeight: 'bold' },
-  camBtn: { backgroundColor: '#ffffff26', borderRadius: 8, paddingVertical: 5, paddingHorizontal: 10 },
-  camBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 12.5 },
-  dpad: { alignItems: 'center', justifyContent: 'center', gap: 8 },
-  dpadRow: { flexDirection: 'row', gap: 8 },
-  holdBtn: { backgroundColor: COLORS.blue, width: 76, height: 64, borderRadius: RADIUS,
-    alignItems: 'center', justifyContent: 'center', elevation: 3,
-    shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
-  smallBtn: { width: 118, height: 48, backgroundColor: COLORS.purple },
-  pressed: { transform: [{ scale: 0.93 }], opacity: 0.85 },
-  holdBtnText: { fontSize: 26, color: '#fff' },
-  sectionTitle: { fontSize: 20, fontWeight: 'bold', color: COLORS.navy, marginTop: 18, marginBottom: 8,
-    textAlign: 'center' },
-  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
-  modeCard: { width: 160, borderRadius: RADIUS, padding: 12, alignItems: 'center' },
-  modeActive: { borderWidth: 4, borderColor: COLORS.navy },
-  modeEmoji: { fontSize: 30 },
-  modeTitle: { color: '#fff', fontWeight: 'bold', fontSize: 16, marginTop: 4 },
-  modeDesc: { color: '#ffffffcc', fontSize: 12, textAlign: 'center', marginTop: 2 },
-  bottomRow: { flexDirection: 'row', gap: 10, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' },
-  bigBtn: { borderRadius: RADIUS, paddingVertical: 16, paddingHorizontal: 22, minWidth: 130,
-    alignItems: 'center' },
-  stopBtn: { backgroundColor: COLORS.red, minWidth: 170 },
-  bigBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 18 },
-  bigBtnTextDark: { color: '#553', fontWeight: 'bold', fontSize: 16 },
-});
+// The eyes look aside for as long as the button is down.
+function Look({ name, text, robot, off }) {
+  const timer = useRef(null);
+  const letGo = () => { clearInterval(timer.current); timer.current = null; };
+  useEffect(() => letGo, []);
+  return (
+    <Pressable disabled={off} accessibilityRole="button" accessibilityLabel={`Kijk naar ${name.toLowerCase()}`}
+      onPressIn={() => { buzz(); robot.send(text); timer.current = setInterval(() => { if (!robot.old) robot.send(text); }, 700); }}
+      onPressOut={() => { letGo(); if (robot.old) robot.send('stop'); }}
+      style={({ pressed }) => ({ flex: 1, height: 76, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? C.blue : C.white, opacity: off ? 0.4 : 1 })}>
+      {({ pressed }) => <Txt size={20} color={pressed ? C.white : C.ink}>{name}</Txt>}
+    </Pressable>
+  );
+}
+
+const REACH = 88, KNOB = 130;
+function Stick({ onChange, scale, disabled, size }) {
+  const [at, setAt] = useState([0, 0]);
+  const now = useRef({}), last = useRef(null);
+  now.current = { onChange, scale, disabled, size };
+  const to = (x, y) => {
+    const far = Math.max(1, Math.hypot(x, y));
+    setAt([x / far, y / far]);
+    const d = direction(x / far, y / far);
+    if (d === last.current) return;
+    last.current = d;
+    if (d) buzz();
+    now.current.onChange(d);
+  };
+  const start = useRef([0, 0]);
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => !now.current.disabled,
+    onMoveShouldSetPanResponder: () => !now.current.disabled,
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderGrant: (e) => {
+      const { locationX, locationY } = e.nativeEvent;
+      start.current = [(locationX - now.current.size / 2) / REACH, (locationY - now.current.size / 2) / REACH];
+      to(...start.current);
+    },
+    onPanResponderMove: (e, g) => to(start.current[0] + g.dx / now.current.scale / REACH, start.current[1] + g.dy / now.current.scale / REACH),
+    onPanResponderRelease: () => to(0, 0),
+    onPanResponderTerminate: () => to(0, 0),
+  })).current;
+  useEffect(() => () => { if (last.current) now.current.onChange(null); }, []);      // never leave it driving
+  useEffect(() => { if (disabled) to(0, 0); }, [disabled]);
+  return (
+    <View {...pan.panHandlers} accessible accessibilityLabel="Stuurknuppel" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.sky, opacity: disabled ? 0.4 : 1 }}>
+      <View pointerEvents="none" style={{ width: size, height: size }}>
+        <Svg width={size} height={size} viewBox="0 0 310 310">
+          <Path d="M137 38l18-18 18 18M137 272l18 18 18-18M38 137l-18 18 18 18M272 137l18 18-18 18" fill="none" stroke={C.blue} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+        <View style={{ position: 'absolute', left: (size - KNOB) / 2, top: (size - KNOB) / 2, width: KNOB, height: KNOB, borderRadius: KNOB / 2, borderWidth: 8, borderColor: C.white, backgroundColor: C.blue,
+          transform: [{ translateX: at[0] * REACH }, { translateY: at[1] * REACH }] }} />
+      </View>
+    </View>
+  );
+}
+
+// Video, and single pictures when that fails. turned: the camera of the older
+// car hangs upside down. seen: /status, x and y from -100 to 100, y up.
+function Camera({ ip, turned, height, seen }) {
+  const [video, setVideo] = useState(true);
+  const [round, setRound] = useState(0);
+  const width = height * 4 / 3, flip = turned ? 180 : 0;
+  const size = Math.max(24, (seen.size / 100) * width) + 20;
+  const html = `<meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0;background:${C.screen}">
+    <img src="${streamUrl(ip)}?t=${round}" style="width:100vw;height:100vh;object-fit:contain;transform:rotate(${flip}deg)" onerror="window.ReactNativeWebView.postMessage('geen video')"></body>`;
+  return (
+    <View style={{ width, height }}>
+      {video ? (
+        <WebView key={round} source={{ html, baseUrl: `http://${ip}` }} originWhitelist={['*']} style={{ flex: 1, backgroundColor: C.screen }} scrollEnabled={false}
+          cacheEnabled={false} incognito mixedContentMode="always" onMessage={() => setVideo(false)} onError={() => setVideo(false)} />
+      ) : <Pictures ip={ip} style={{ flex: 1, transform: [{ rotate: `${flip}deg` }] }} />}
+      {seen.see > 0 && (
+        <View pointerEvents="none" style={{ position: 'absolute', width: size, height: size, left: width / 2 * (1 + seen.x / 100) - size / 2, top: height / 2 * (1 - seen.y / 100) - size / 2,
+          borderWidth: 5, borderStyle: 'dashed', borderColor: C.white, borderRadius: 16 }} />
+      )}
+      <Btn label="Beeld opnieuw laden" icon={ICONS.reload} iconSize={26} onPress={() => { setVideo(true); setRound((n) => n + 1); }}
+        style={{ position: 'absolute', right: 14, top: 14, width: 52, height: 52, paddingHorizontal: 0, opacity: 0.85 }} />
+    </View>
+  );
+}
+
+function Pictures({ ip, style }) {
+  const [n, setN] = useState(0);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const next = (ms) => () => { clearTimeout(timer.current); timer.current = setTimeout(() => setN((x) => x + 1), ms); };
+  return <Image source={{ uri: `http://${ip}/capture?n=${n}`, cache: 'reload' }} style={[style, { resizeMode: 'contain' }]} fadeDuration={0} onLoad={next(350)} onError={next(1500)} />;
+}

@@ -1,10 +1,10 @@
-// All communication with the robot (ESP32-CAM firmware 6.1_ESP32_Car).
+// All communication with the robot (RobotBuddy firmware 5, or 6.1_ESP32_Car).
 import * as Network from 'expo-network';
 
 export const DEFAULT_IP = '192.168.4.1';
 export const MDNS_HOST = 'kianrobot.local';   // fixed name broadcast by the robot
 
-// Fire-and-forget GET command, e.g. cmd(ip, 'go'), cmd(ip, 'stop'), cmd(ip, 'model2')
+// Fire-and-forget request, for example cmd(ip, 'go') or cmd(ip, 'emotion/1').
 export function cmd(ip, path) {
   return fetch(`http://${ip}/${path}?t=${Date.now()}`).catch(() => {});
 }
@@ -44,6 +44,7 @@ export function uploadProgram(ip, bytes) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `http://${ip}/upload_program`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');   // Android sends no bytes without it
     xhr.timeout = 6000;
     xhr.onload = () => (xhr.status === 200 ? resolve() : reject(new Error('HTTP ' + xhr.status)));
     xhr.onerror = () => reject(new Error('network'));
@@ -93,7 +94,7 @@ export async function scanForRobot() {
   }
 }
 
-// ---- wifi settings (Instellingen tab) ----
+// ---- wifi settings (Ouders) ----
 
 export async function getWifiStatus(ip) {
   const controller = new AbortController();
