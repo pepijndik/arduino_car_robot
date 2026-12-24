@@ -189,7 +189,7 @@ function Straight({ robot, type }) {
   const [joint, setJoint] = useState(1);
   const [mine, setMine] = useState({});            // what was set here, the robot reports it a bit later
   const names = human ? JOINTS : Array.from({ length: type === 1 ? 12 : 4 }, (_, i) => `Motor ${i + 1}`);
-  const at = Math.min(joint, names.length - 1), channel = human && side ? 16 + at : at;
+  const at = Math.min(joint, names.length - 1), channel = human ? (at === 8 ? 16 + side : 8 * side + at) : at;
   const us = mine[channel] !== undefined ? mine[channel] : (status.trim || [])[channel] || 0;
   const degrees = Math.round(us / US_PER_DEGREE);
   const turn = (d) => {

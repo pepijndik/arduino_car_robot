@@ -34,7 +34,7 @@ export const BALLS = [
 export const FACES = ['gewoon', 'blij', 'verdrietig', 'verrast', 'boos', 'slaperig', 'knipoog links', 'knipoog rechts', 'verliefd', 'in de war'];
 export const SIGNS = [null, '1 vinger', '2 vingers', '3 vingers', '4 vingers', 'open hand', 'duim omhoog', 'oké', 'bel me', 'duim omlaag'];
 
-// Joints on servo channel 0 to 8 (left) and 16 to 24 (right) of the humanoid.
+// Joints of the humanoid. Plugs 0 to 7 left, 8 to 15 right, grippers on 16 and 17.
 export const JOINTS = ['Heup opzij', 'Heup', 'Knie', 'Enkel', 'Enkel opzij', 'Schouder', 'Arm opzij', 'Elleboog', 'Hand'];
 export const US_PER_DEGREE = 11.11, MAX_TRIM = 300;
 

@@ -60,7 +60,7 @@ export const BLOCK_DEFS = {
   react:    { group: 'Laten zien', label: 'Zelf reageren', op: 17, needs: 'v5', fields: [pick('on', ON_OFF)], bytes: (n) => [n.on], icon: 'M4 5h16v11H10l-5 4v-4H4z' },
 
   servo:    { group: 'Servo', label: 'Servo', op: 18, needs: 'v5', only: [3], bytes: (n) => [n.channel, n.deg],
-              fields: [{ key: 'channel', init: 0, min: 0, max: 31, step: 1, unit: '', name: 'Nummer' }, { key: 'deg', init: 90, min: 0, max: 180, step: 10, unit: '°', name: 'Stand' }],
+              fields: [{ key: 'channel', init: 0, min: 0, max: 17, step: 1, unit: '', name: 'Nummer' }, { key: 'deg', init: 90, min: 0, max: 180, step: 10, unit: '°', name: 'Stand' }],
               icon: 'M4 8h16v10H4zM8 8V5h8v3M12 13h.1' },
 };
 export const MAX_BLOCKS = 60, MAX_DEPTH = 8;   // what the firmware takes
